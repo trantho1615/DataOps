@@ -1,0 +1,4 @@
+dbt-core==1.12.7
+dbt-sqlserver[pyodbc]==1.12.2
+pyodbc>=5.1.0
+python-dotenv>=1.2.0
