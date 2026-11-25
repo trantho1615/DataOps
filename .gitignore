@@ -1,0 +1,11 @@
+# Local credentials
+.env
+
+# Python and dbt generated files
+__pycache__/
+*.py[cod]
+dbt/target/
+dbt/logs/
+
+# Airflow runtime logs
+airflow/logs/
