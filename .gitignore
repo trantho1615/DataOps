@@ -4,8 +4,17 @@
 # Python and dbt generated files
 __pycache__/
 *.py[cod]
+.venv/
 dbt/target/
 dbt/logs/
+dbt/dbt_packages/
+dbt/.user.yml
 
 # Airflow runtime logs
 airflow/logs/
+
+# Local evidence / scratch
+evidence/
+mdpdf.log
+deployment_history.md
+runs.json
