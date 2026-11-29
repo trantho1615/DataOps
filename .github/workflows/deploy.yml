@@ -1,0 +1,197 @@
+name: Deploy
+
+on:
+  push:
+    branches: [develop, main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to deploy
+        type: choice
+        options: [development, production]
+        default: development
+      ref:
+        description: Commit SHA or tag to deploy (manual rollback, e.g. production-last-good). Empty = latest.
+        required: false
+        default: ''
+
+permissions:
+  contents: write   # commit comments + move the <env>-last-good tag
+
+concurrency:
+  group: deploy-${{ inputs.environment || (github.ref_name == 'main' && 'production' || 'development') }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Plan deployment
+    runs-on: ubuntu-latest
+    outputs:
+      environment: ${{ steps.plan.outputs.environment }}
+      target: ${{ steps.plan.outputs.target }}
+      ref: ${{ steps.plan.outputs.ref }}
+    steps:
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_ENV: ${{ inputs.environment }}
+          INPUT_REF: ${{ inputs.ref }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            environment="$INPUT_ENV"
+          elif [ "$GITHUB_REF_NAME" = "main" ]; then
+            environment=production
+          else
+            environment=development
+          fi
+          if [ "$environment" = production ]; then target=prod; else target=dev; fi
+          ref="${INPUT_REF:-$GITHUB_SHA}"
+          {
+            echo "environment=$environment"
+            echo "target=$target"
+            echo "ref=$ref"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### Deployment plan"
+            echo "| Item | Value |"
+            echo "|---|---|"
+            echo "| Environment | $environment |"
+            echo "| dbt target | $target |"
+            echo "| Git ref | $ref |"
+            echo "| Triggered by | $GITHUB_ACTOR ($EVENT) |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Deploy to ${{ needs.prepare.outputs.environment }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment:
+      name: ${{ needs.prepare.outputs.environment }}
+    env:
+      DEPLOY_ENV: ${{ needs.prepare.outputs.environment }}
+      DBT_TARGET: ${{ needs.prepare.outputs.target }}
+      DBT_USER: dbt_deploy
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
+          fetch-depth: 0
+
+      # ---------- Pre-deployment validation ----------
+      - name: Pre-deploy - required project files exist
+        run: |
+          for f in docker-compose.yml dbt/dbt_project.yml dbt/profiles.yml dbt/packages.yml; do
+            test -f "$f" || { echo "::error::$f is missing"; exit 1; }
+          done
+      - name: Generate a throwaway database password
+        run: |
+          password="Cd_$(openssl rand -hex 12)_Aa1"
+          echo "::add-mask::$password"
+          echo "DBT_PASSWORD=$password" >> "$GITHUB_ENV"
+      - name: Start SQL Server and restore AdventureWorks2014
+        run: bash scripts/ci/setup_sqlserver.sh
+      - name: Pre-deploy - dbt deps
+        id: deps
+        run: docker compose exec -T dbt dbt deps
+      - name: Pre-deploy - dbt debug and compile
+        run: |
+          docker compose exec -T dbt dbt debug --target "$DBT_TARGET"
+          docker compose exec -T dbt dbt compile --target "$DBT_TARGET"
+
+      # ---------- Deployment ----------
+      - name: Deploy - dbt run
+        id: run
+        run: docker compose exec -T dbt dbt run --target "$DBT_TARGET"
+      - name: Deploy - dbt test
+        id: test
+        run: docker compose exec -T dbt dbt test --target "$DBT_TARGET"
+      - name: Test results summary
+        if: always()
+        run: python3 scripts/ci/summarize_run_results.py "dbt test results ($DEPLOY_ENV)"
+
+      # ---------- Post-deployment health checks ----------
+      - name: Post-deploy - source freshness
+        run: docker compose exec -T dbt dbt source freshness --target "$DBT_TARGET"
+      - name: Post-deploy - Gold health check
+        run: bash scripts/ci/health_check.sh "$DBT_TARGET"
+      - name: Generate documentation
+        run: docker compose exec -T dbt dbt docs generate --target "$DBT_TARGET"
+
+      - name: Mark this commit as last good deployment
+        if: success()
+        run: |
+          tag="${DEPLOY_ENV}-last-good"
+          git tag -f "$tag" HEAD
+          git push -f origin "refs/tags/$tag"
+          echo "Tagged $(git rev-parse --short HEAD) as $tag" >> "$GITHUB_STEP_SUMMARY"
+
+      # ---------- Automated rollback ----------
+      - name: Roll back to last good deployment
+        id: rollback
+        if: failure() && steps.deps.outcome == 'success'
+        run: |
+          tag="${DEPLOY_ENV}-last-good"
+          if ! git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
+            echo "::warning::No $tag tag yet - nothing to roll back to."
+            exit 0
+          fi
+          echo "::warning::Deployment failed - rolling back to $tag ($(git rev-parse --short "$tag"))"
+          git checkout -f "$tag"
+          git clean -fd -- dbt/models dbt/tests dbt/macros
+          docker compose exec -T dbt dbt deps
+          docker compose exec -T dbt dbt build --target "$DBT_TARGET"
+          bash scripts/ci/health_check.sh "$DBT_TARGET"
+          echo "rolled_back=true" >> "$GITHUB_OUTPUT"
+          echo "### Rolled back to \`$tag\` ($(git rev-parse --short HEAD))" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload deployment logs and artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deploy-${{ env.DEPLOY_ENV }}-${{ github.run_number }}
+          path: |
+            dbt/target/index.html
+            dbt/target/manifest.json
+            dbt/target/catalog.json
+            dbt/target/run_results.json
+            dbt/target/sources.json
+            dbt/logs/
+          if-no-files-found: warn
+          retention-days: 90
+
+      # ---------- Notifications ----------
+      - name: Comment result on the commit
+        if: always() && github.event_name == 'push'
+        uses: actions/github-script@v7
+        env:
+          JOB_STATUS: ${{ job.status }}
+          ROLLED_BACK: ${{ steps.rollback.outputs.rolled_back }}
+        with:
+          script: |
+            const ok = process.env.JOB_STATUS === 'success';
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const body = [
+              `${ok ? '✅' : '❌'} **Deployment to ${process.env.DEPLOY_ENV}** (target \`${process.env.DBT_TARGET}\`): **${process.env.JOB_STATUS}**`,
+              process.env.ROLLED_BACK === 'true' ? '↩️ Automatic rollback to the last good deployment was performed.' : '',
+              `Logs and artifacts: ${runUrl}`,
+            ].filter(Boolean).join('\n\n');
+            await github.rest.repos.createCommitComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              commit_sha: context.sha,
+              body,
+            });
+      - name: Notify Slack
+        if: always() && env.SLACK_WEBHOOK_URL != ''
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          text="Deploy ${DEPLOY_ENV} (${DBT_TARGET}) ${JOB_STATUS}: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          curl -sS -X POST -H 'Content-Type: application/json' \
+            --data "{\"text\": \"${text}\"}" "$SLACK_WEBHOOK_URL"
+
+      - name: Stop containers
+        if: always()
+        run: docker compose down --volumes
