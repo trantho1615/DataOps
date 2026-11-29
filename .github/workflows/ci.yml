@@ -1,0 +1,134 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pr-validation:
+    name: PR validation
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: PR title follows Conventional Commits
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._-]+\))?!?: .{3,}$'
+          if [[ ! "$TITLE" =~ $pattern ]]; then
+            echo "::error::PR title '$TITLE' must look like 'feat(gold): add customer metrics'"
+            exit 1
+          fi
+          echo "PR title OK: $TITLE"
+
+      - name: No changed file larger than 5 MB
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          too_big=0
+          while IFS= read -r file; do
+            [ -f "$file" ] || continue
+            size=$(stat -c %s "$file")
+            if [ "$size" -gt 5242880 ]; then
+              echo "::error file=$file::$file is $size bytes (limit 5 MB)"
+              too_big=1
+            fi
+          done < <(git diff --name-only "$BASE_SHA" HEAD)
+          exit "$too_big"
+
+      - name: No unresolved merge-conflict markers
+        run: |
+          if git grep -nE '^(<<<<<<<|>>>>>>>)( |$)' -- . ':!dbt/dbt_packages'; then
+            echo "::error::Unresolved merge-conflict markers found"
+            exit 1
+          fi
+          echo "No conflict markers. (GitHub does not run pull_request workflows for PRs that have merge conflicts.)"
+
+  lint:
+    name: Lint (black, flake8, sqlfluff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - name: Install linters
+        run: pip install -r requirements-dev.txt
+      - name: black
+        run: black --check --diff airflow/dags scripts
+      - name: flake8
+        run: flake8 airflow/dags scripts
+      - name: sqlfluff
+        run: sqlfluff lint dbt/models dbt/tests --format github-annotation-native
+
+  dbt:
+    name: dbt compile, run, test, docs
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DBT_USER: dbt_ci
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate a throwaway database password
+        run: |
+          password="Ci_$(openssl rand -hex 12)_Aa1"
+          echo "::add-mask::$password"
+          echo "DBT_PASSWORD=$password" >> "$GITHUB_ENV"
+
+      - name: Start SQL Server and restore AdventureWorks2014
+        run: bash scripts/ci/setup_sqlserver.sh
+
+      - name: dbt deps
+        run: docker compose exec -T dbt dbt deps
+      - name: dbt debug (connection check)
+        run: docker compose exec -T dbt dbt debug
+      - name: dbt compile
+        run: docker compose exec -T dbt dbt compile
+      - name: dbt run
+        run: docker compose exec -T dbt dbt run
+      - name: dbt test
+        run: docker compose exec -T dbt dbt test
+      - name: Test results summary
+        if: always()
+        run: python3 scripts/ci/summarize_run_results.py "CI dbt test results"
+      - name: dbt source freshness
+        run: docker compose exec -T dbt dbt source freshness
+      - name: Post-run health check
+        run: bash scripts/ci/health_check.sh dev
+      - name: dbt docs generate
+        run: docker compose exec -T dbt dbt docs generate
+
+      - name: Upload dbt docs and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dbt-ci-${{ github.run_number }}
+          path: |
+            dbt/target/index.html
+            dbt/target/manifest.json
+            dbt/target/catalog.json
+            dbt/target/run_results.json
+            dbt/target/sources.json
+            dbt/logs/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Stop containers
+        if: always()
+        run: docker compose down --volumes
