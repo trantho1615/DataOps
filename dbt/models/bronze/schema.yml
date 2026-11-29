@@ -4,14 +4,14 @@ models:
   - name: brnz_customers
     description: >
       Bronze. One row per AdventureWorks customer, renamed to snake_case,
-      text trimmed, and enriched with person name attributes. Store customers
-      have no person, so first_name and last_name are null for them.
+      text trimmed, and enriched with person name attributes. For a store the
+      person is its contact; stores without a contact have null names.
     columns:
       - name: customer_id
         description: Primary key. AdventureWorks customer identifier.
         data_tests: [not_null, unique]
       - name: person_id
-        description: Person identifier for individual customers; null for store customers.
+        description: Person identifier. For a store this is its contact person; null when the store has no contact.
       - name: store_id
         description: Store identifier for store customers; null for individual customers.
       - name: territory_id
@@ -20,9 +20,9 @@ models:
         description: Business account number of the customer.
         data_tests: [not_null, unique]
       - name: first_name
-        description: Trimmed first name; null for store customers.
+        description: Trimmed first name of the customer or of the store contact; null when no person is linked.
       - name: last_name
-        description: Trimmed last name; null for store customers.
+        description: Trimmed last name of the customer or of the store contact; null when no person is linked.
       - name: email_promotion
         description: "Email promotion preference: 0 = none, 1 = AdventureWorks only, 2 = AdventureWorks and partners."
         data_tests:
