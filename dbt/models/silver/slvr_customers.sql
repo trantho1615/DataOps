@@ -1,24 +1,35 @@
-{{
-    config(
-        materialized='table'
-    )
-}}
-
-with bronze_customers as (
-    select * from {{ ref('brnz_customers') }}
-),
-
-cleaned as (
+-- Grain: one row per customer.
+-- Business rules: classify Individual vs Store customers and build a display name.
+with customers as (
     select
-        CustomerID as customer_id,
-        coalesce(FirstName, 'Unknown') as first_name,
-        coalesce(LastName, 'Unknown') as last_name,
-        concat(coalesce(FirstName, 'Unknown'), ' ', coalesce(LastName, 'Unknown')) as full_name,
-        EmailPromotion as email_promotion,
-        StoreID as store_id,
-        TerritoryID as territory_id,
-        last_modified_date
-    from bronze_customers
+        customer_id,
+        person_id,
+        store_id,
+        territory_id,
+        account_number,
+        first_name,
+        last_name,
+        email_promotion,
+        source_modified_at
+    from {{ ref('brnz_customers') }}
 )
 
-select * from cleaned
+select
+    customer_id,
+    person_id,
+    store_id,
+    territory_id,
+    account_number,
+    first_name,
+    last_name,
+    coalesce(
+        nullif(trim(concat(first_name, ' ', last_name)), ''),
+        concat('Store customer ', account_number)
+    ) as full_name,
+    case
+        when store_id is not null then 'Store'
+        else 'Individual'
+    end as customer_type,
+    coalesce(email_promotion, 0) as email_promotion,
+    source_modified_at as last_modified_at
+from customers

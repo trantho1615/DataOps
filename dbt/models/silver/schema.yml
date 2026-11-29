@@ -2,50 +2,212 @@ version: 2
 
 models:
   - name: slvr_customers
-    description: Cleaned and standardized customer data
+    description: >
+      Silver. One row per customer with business classification
+      (Individual vs Store) and a display name usable in reports.
     columns:
       - name: customer_id
-        description: Unique customer identifier
-        tests:
-          - unique
-          - not_null
+        description: Primary key. Customer identifier.
+        data_tests: [not_null, unique]
+      - name: person_id
+        description: Person identifier. For a store this is its contact person; null when the store has no contact.
+      - name: store_id
+        description: Store identifier; null for individual customers.
+      - name: territory_id
+        description: Sales territory assigned to the customer.
+      - name: account_number
+        description: Business account number.
+        data_tests: [not_null, unique]
+      - name: first_name
+        description: First name of the customer or of the store contact; null when no person is linked.
+      - name: last_name
+        description: Last name of the customer or of the store contact; null when no person is linked.
       - name: full_name
-        description: Customer full name
+        description: "Display name: first + last name (store contact name for stores), or 'Store customer <account_number>' when no person is linked."
+        data_tests: [not_null]
+      - name: customer_type
+        description: Store when the customer has a store_id, otherwise Individual.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['Individual', 'Store']
       - name: email_promotion
-        description: Email promotion preference
+        description: Email promotion preference, 0 when unknown.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1, 2]
+                quote: false
+      - name: last_modified_at
+        description: ModifiedDate of the Customer source row.
 
   - name: slvr_products
-    description: Cleaned and standardized product data
+    description: >
+      Silver. One row per product. Joins brnz_products with
+      brnz_product_categories and adds margin and status flags.
     columns:
       - name: product_id
-        description: Unique product identifier
-        tests:
-          - unique
-          - not_null
+        description: Primary key. Product identifier.
+        data_tests: [not_null, unique]
       - name: product_name
-        description: Product name
+        description: Product name.
+        data_tests: [not_null]
+      - name: product_number
+        description: Business product number.
+        data_tests: [not_null, unique]
+      - name: color
+        description: Product color, N/A when unknown.
+        data_tests: [not_null]
+      - name: standard_cost
+        description: Current standard cost of one unit.
+        data_tests: [not_null, non_negative_value]
       - name: list_price
-        description: Product list price
-        tests:
+        description: Current list price of one unit.
+        data_tests: [not_null, non_negative_value]
+      - name: unit_margin
+        description: list_price - standard_cost for one unit.
+      - name: subcategory_id
+        description: Product subcategory identifier; null for components.
+      - name: subcategory_name
+        description: Subcategory name, Uncategorized when missing.
+        data_tests: [not_null]
+      - name: category_id
+        description: Product category identifier; null for components.
+      - name: category_name
+        description: Category name, Uncategorized when missing.
+        data_tests:
           - not_null
+          - accepted_values:
+              arguments:
+                values: ['Bikes', 'Components', 'Clothing', 'Accessories', 'Uncategorized']
+      - name: sell_start_at
+        description: Date the product became available for sale.
+      - name: sell_end_at
+        description: Date the product stopped being sold.
+      - name: is_discontinued
+        description: 1 when the product has a discontinued date, otherwise 0.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+                quote: false
+      - name: is_active
+        description: 1 when the product is still sold (no sell end date), otherwise 0.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+                quote: false
+      - name: last_modified_at
+        description: ModifiedDate of the Product source row.
 
   - name: slvr_sales_orders
-    description: Cleaned sales order data with calculated fields
+    description: >
+      Silver. One row per valid sales order line. Joins brnz_sales_orders with
+      brnz_products, removes lines with order_qty <= 0 or unit_price < 0,
+      decodes status and channel, and calculates gross, discount, cost and profit.
+      Assumption: line cost uses the current product standard cost.
     columns:
       - name: sales_order_id
-        description: Sales order identifier
-        tests:
-          - not_null
+        description: Sales order identifier (not unique, one order has many lines).
+        data_tests: [not_null]
       - name: order_detail_id
-        description: Order detail identifier
-        tests:
+        description: Primary key. Sales order line identifier.
+        data_tests: [not_null, unique]
+      - name: sales_order_number
+        description: Business sales order number.
+        data_tests: [not_null]
+      - name: order_date
+        description: Date and time the order was placed.
+        data_tests: [not_null]
+      - name: order_day
+        description: order_date truncated to the day; used as the Gold daily grain.
+        data_tests: [not_null]
+      - name: due_date
+        description: Date the order is due.
+        data_tests:
+          - date_not_before:
+              arguments:
+                start_column: order_date
+      - name: ship_date
+        description: Date the order was shipped.
+        data_tests:
+          - date_not_before:
+              arguments:
+                start_column: order_date
+      - name: days_to_ship
+        description: Number of days between order_date and ship_date.
+        data_tests: [non_negative_value]
+      - name: order_status_code
+        description: Numeric order status code from the source.
+      - name: order_status
+        description: Decoded order status.
+        data_tests:
           - not_null
+          - accepted_values:
+              arguments:
+                values: ['In process', 'Approved', 'Backordered', 'Rejected', 'Shipped', 'Cancelled']
+      - name: order_channel
+        description: Online when the order was placed online, otherwise Offline.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['Online', 'Offline']
+      - name: customer_id
+        description: Foreign key to slvr_customers.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('slvr_customers')
+                field: customer_id
+      - name: sales_person_id
+        description: Sales person identifier; null for online orders.
+      - name: territory_id
+        description: Sales territory of the order.
+      - name: product_id
+        description: Foreign key to slvr_products.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('slvr_products')
+                field: product_id
+      - name: order_qty
+        description: Quantity ordered; always > 0 in Silver.
+        data_tests: [not_null, positive_value]
+      - name: unit_price
+        description: Unit price before discount; always >= 0 in Silver.
+        data_tests: [not_null, non_negative_value]
+      - name: unit_price_discount
+        description: Discount rate between 0 and 1.
+        data_tests:
+          - value_between:
+              arguments:
+                min_value: 0
+                max_value: 1
+      - name: gross_amount
+        description: unit_price * order_qty, before discount.
+        data_tests: [not_null, non_negative_value]
+      - name: discount_amount
+        description: gross_amount - line_total.
       - name: line_total
-        description: Total amount for line item
-        tests:
-          - not_null
-    tests:
-      - dbt_utils.unique_combination_of_columns:
-          combination_of_columns:
-            - sales_order_id
-            - order_detail_id
+        description: Net revenue of the line after discount.
+        data_tests: [not_null, non_negative_value]
+      - name: standard_cost
+        description: Current standard cost of one unit of the product.
+        data_tests: [not_null]
+      - name: line_cost
+        description: order_qty * standard_cost.
+        data_tests: [non_negative_value]
+      - name: line_profit
+        description: line_total - line_cost (can be negative for loss-making lines).
+      - name: has_discount
+        description: 1 when a discount was applied to the line, otherwise 0.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+                quote: false
