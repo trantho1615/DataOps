@@ -57,7 +57,7 @@ select
     sales.sales_person_id,
     sales.territory_id,
     sales.product_id,
-    sales.order_qty,
+    sales.order_qty - 100 as order_qty,
     sales.unit_price,
     sales.unit_price_discount,
     sales.unit_price * sales.order_qty as gross_amount,
