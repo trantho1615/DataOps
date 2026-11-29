@@ -1,10 +1,6 @@
-{{ config(
-    materialized='view',
-    schema='bronze'
-) }}
-
-SELECT
+-- Grain: one row per top-level product category.
+select
     ProductCategoryID as category_id,
-    Name as category_name,
-    ModifiedDate as modified_date
-FROM {{ source('adventureworks_production', 'ProductCategory') }}
+    nullif(trim(Name), '') as category_name,
+    ModifiedDate as source_modified_at
+from {{ source('adventureworks_production', 'ProductCategory') }}
