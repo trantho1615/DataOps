@@ -1,5 +1,5 @@
 dbt_airflow_project:
-  target: dev
+  target: "{{ env_var('DBT_TARGET', 'dev') }}"
   outputs:
     dev:
       type: sqlserver
@@ -7,16 +7,25 @@ dbt_airflow_project:
       server: "{{ env_var('DBT_SERVER') }}"
       port: 1433
       database: "{{ env_var('DBT_DATABASE') }}"
-      schema: dbo
+      schema: analytics_dev
       user: "{{ env_var('DBT_USER') }}"
       password: "{{ env_var('DBT_PASSWORD') }}"
-      windows_login: False
-      encrypt: False
-      trust_cert: True
-      threads: 4  # Number of concurrent operations
-      timeout_seconds: 300  # Query timeout in seconds
-      retries: 3  # Number of retries for failed operations
-      authentication: sql  # Explicitly specify SQL authentication
-      keepalives_idle: 0  # Disable keepalive to prevent connection issues
-      application_name: dbt_airflow_project  # Identify the application in SQL Server
-      retry_on_error: True  # Enable automatic retries on transient errors 
+      windows_login: false
+      encrypt: false
+      trust_cert: true
+      threads: 4
+      retries: 3
+    prod:
+      type: sqlserver
+      driver: 'ODBC Driver 17 for SQL Server'
+      server: "{{ env_var('DBT_SERVER') }}"
+      port: 1433
+      database: "{{ env_var('DBT_DATABASE') }}"
+      schema: analytics_prod
+      user: "{{ env_var('DBT_USER') }}"
+      password: "{{ env_var('DBT_PASSWORD') }}"
+      windows_login: false
+      encrypt: false
+      trust_cert: true
+      threads: 4
+      retries: 3
