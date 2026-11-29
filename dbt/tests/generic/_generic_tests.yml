@@ -1,0 +1,13 @@
+version: 2
+
+macros:
+  - name: test_positive_value
+    description: Custom generic test. Fails for rows where the column is zero or negative (quantities, prices that must be > 0).
+  - name: test_non_negative_value
+    description: Custom generic test. Fails for rows where the column is negative (revenue, cost, unit price).
+  - name: test_date_not_before
+    description: Custom generic test. Fails when a date column is earlier than another date column of the same row (due_date or ship_date before order_date).
+  - name: test_value_between
+    description: Custom generic test. Fails when a numeric column is outside an inclusive range (discount rate between 0 and 1).
+  - name: test_row_count_at_least
+    description: Custom generic model test used as a health check. Fails when a model has fewer rows than expected.
