@@ -15,6 +15,20 @@ dbt_airflow_project:
       trust_cert: true
       threads: 4
       retries: 3
+    test:
+      type: sqlserver
+      driver: 'ODBC Driver 17 for SQL Server'
+      server: "{{ env_var('DBT_SERVER') }}"
+      port: 1433
+      database: "{{ env_var('DBT_DATABASE') }}"
+      schema: analytics_test
+      user: "{{ env_var('DBT_USER') }}"
+      password: "{{ env_var('DBT_PASSWORD') }}"
+      windows_login: false
+      encrypt: false
+      trust_cert: true
+      threads: 4
+      retries: 3
     prod:
       type: sqlserver
       driver: 'ODBC Driver 17 for SQL Server'

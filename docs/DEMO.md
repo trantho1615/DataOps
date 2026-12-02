@@ -129,7 +129,7 @@ gh pr checks --watch
 
 **Show:** the PR page with the three required checks running: **PR validation**, **Lint (black, flake8, sqlfluff)**, **dbt compile, run, test, docs**. Open the dbt job and show it restoring a fresh SQL Server, then the test summary.
 
-**Say:** “Every pull request must pass three required checks. The first validates the title and the files, the second runs the linters, and the third starts a throwaway SQL Server, restores AdventureWorks and runs the whole dbt pipeline. The ruleset on main and develop blocks the merge until all three are green.”
+**Say:** “Every pull request must pass three required checks. The first validates the title and the files, the second runs the linters, and the third starts a throwaway SQL Server, restores AdventureWorks and runs the whole dbt pipeline on the `test` target. That is the test environment; development and production come next. The ruleset on main and develop blocks the merge until all three are green.”
 
 While CI runs, switch to tab 4.
 
@@ -155,7 +155,7 @@ gh pr merge --merge --delete-branch
 
 ```powershell
 git switch develop; git pull
-gh pr create --base main --head develop --title "chore: release v1.3.0" --body "Release: gold description update."
+gh pr create --base main --head develop --title "chore: release v1.4.0" --body "Release: gold description update."
 Start-Sleep 10
 gh pr checks --watch
 gh pr merge --merge
@@ -165,7 +165,9 @@ Then Actions → **Deploy** → the run on `main` → **Review deployments** →
 
 **Show:** the run waiting for approval, then green; the job summary with target `prod`; the commit page of the merge commit with the bot comment “✅ Deployment to production (target `prod`): success”.
 
-**Say:** “Production needs a manual approval in the production environment. After the deploy, the workflow comments the result on the commit, which is the deployment notification, and moves the production-last-good tag.”
+**Show:** after the production run, the job **Publish lineage to GitHub Pages**, then open https://trantho1615.github.io/DataOps/ and the lineage graph.
+
+**Say:** “Production needs a manual approval in the production environment. After the deploy, the workflow comments the result on the commit, which is the deployment notification, and moves the production-last-good tag. It also republishes the interactive lineage on GitHub Pages.”
 
 ---
 
