@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Post-deployment health check.
 # Every Gold table must exist and contain rows, and total revenue must be > 0.
-# Usage: bash scripts/ci/health_check.sh <dev|prod>
+# Usage: bash scripts/ci/health_check.sh <test|dev|prod>
 set -euo pipefail
 
-TARGET="${1:?usage: health_check.sh <dev|prod>}"
+TARGET="${1:?usage: health_check.sh <test|dev|prod>}"
 SCHEMA="analytics_${TARGET}_gold"
 SA_PASSWORD="${SA_PASSWORD:-YourStrong@Passw0rd}"
 

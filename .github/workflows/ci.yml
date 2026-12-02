@@ -82,6 +82,8 @@ jobs:
     timeout-minutes: 45
     env:
       DBT_USER: dbt_ci
+    # "test" environment: a throwaway SQL Server per pull request, dbt target "test"
+    # (schemas analytics_test_*). development and production are deployed by deploy.yml.
     steps:
       - uses: actions/checkout@v4
 
@@ -97,22 +99,22 @@ jobs:
       - name: dbt deps
         run: docker compose exec -T dbt dbt deps
       - name: dbt debug (connection check)
-        run: docker compose exec -T dbt dbt debug
+        run: docker compose exec -T dbt dbt debug --target test
       - name: dbt compile
-        run: docker compose exec -T dbt dbt compile
+        run: docker compose exec -T dbt dbt compile --target test
       - name: dbt run
-        run: docker compose exec -T dbt dbt run
+        run: docker compose exec -T dbt dbt run --target test
       - name: dbt test
-        run: docker compose exec -T dbt dbt test
+        run: docker compose exec -T dbt dbt test --target test
       - name: Test results summary
         if: always()
         run: python3 scripts/ci/summarize_run_results.py "CI dbt test results"
       - name: dbt source freshness
-        run: docker compose exec -T dbt dbt source freshness
+        run: docker compose exec -T dbt dbt source freshness --target test
       - name: Post-run health check
-        run: bash scripts/ci/health_check.sh dev
+        run: bash scripts/ci/health_check.sh test
       - name: dbt docs generate
-        run: docker compose exec -T dbt dbt docs generate
+        run: docker compose exec -T dbt dbt docs generate --target test
 
       - name: Upload dbt docs and logs
         if: always()
