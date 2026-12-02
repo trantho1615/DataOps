@@ -1,0 +1,23 @@
+[sqlfluff]
+dialect = tsql
+templater = jinja
+max_line_length = 120
+# ST06: column-order style rule that fights readable CTEs.
+# CP02: AdventureWorks source columns are PascalCase (CustomerID); we rename them in Bronze.
+exclude_rules = ST06, CP02
+
+[sqlfluff:templater:jinja]
+apply_dbt_builtins = True
+
+[sqlfluff:indentation]
+indented_joins = False
+implicit_indents = allow
+
+[sqlfluff:rules:capitalisation.keywords]
+capitalisation_policy = lower
+
+[sqlfluff:rules:capitalisation.functions]
+extended_capitalisation_policy = lower
+
+[sqlfluff:rules:capitalisation.literals]
+capitalisation_policy = lower

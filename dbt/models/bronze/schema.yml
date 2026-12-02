@@ -1,49 +1,186 @@
 version: 2
 
 models:
+  - name: brnz_customers
+    description: >
+      Bronze. One row per AdventureWorks customer, renamed to snake_case,
+      text trimmed, and enriched with person name attributes. For a store the
+      person is its contact; stores without a contact have null names.
+    columns:
+      - name: customer_id
+        description: Primary key. AdventureWorks customer identifier.
+        data_tests: [not_null, unique]
+      - name: person_id
+        description: Person identifier. For a store this is its contact person; null when the store has no contact.
+      - name: store_id
+        description: Store identifier for store customers; null for individual customers.
+      - name: territory_id
+        description: Sales territory assigned to the customer.
+      - name: account_number
+        description: Business account number of the customer.
+        data_tests: [not_null, unique]
+      - name: first_name
+        description: Trimmed first name of the customer or of the store contact; null when no person is linked.
+      - name: last_name
+        description: Trimmed last name of the customer or of the store contact; null when no person is linked.
+      - name: email_promotion
+        description: "Email promotion preference: 0 = none, 1 = AdventureWorks only, 2 = AdventureWorks and partners."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1, 2]
+                quote: false
+      - name: source_modified_at
+        description: ModifiedDate of the Customer source row.
+      - name: person_source_modified_at
+        description: ModifiedDate of the Person source row.
+
+  - name: brnz_products
+    description: Bronze. One row per product, renamed to snake_case and enriched with subcategory attributes.
+    columns:
+      - name: product_id
+        description: Primary key. AdventureWorks product identifier.
+        data_tests: [not_null, unique]
+      - name: product_name
+        description: Trimmed product name.
+        data_tests: [not_null]
+      - name: product_number
+        description: Business product number.
+        data_tests: [not_null, unique]
+      - name: color
+        description: Trimmed product color; null when the source has none.
+      - name: standard_cost
+        description: Current standard cost of one unit.
+        data_tests: [not_null, non_negative_value]
+      - name: list_price
+        description: Current list price of one unit.
+        data_tests: [not_null, non_negative_value]
+      - name: subcategory_id
+        description: Product subcategory; null for products that are not sold (components).
+      - name: subcategory_name
+        description: Trimmed product subcategory name.
+      - name: category_id
+        description: Parent product category of the subcategory.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('brnz_product_categories')
+                field: category_id
+      - name: sell_start_at
+        description: Date the product became available for sale.
+        data_tests: [not_null]
+      - name: sell_end_at
+        description: Date the product stopped being sold; null while still sold.
+        data_tests:
+          - date_not_before:
+              arguments:
+                start_column: sell_start_at
+      - name: discontinued_at
+        description: Date the product was discontinued; null otherwise.
+      - name: source_modified_at
+        description: ModifiedDate of the Product source row.
+      - name: subcategory_source_modified_at
+        description: ModifiedDate of the ProductSubcategory source row.
+
+  - name: brnz_product_categories
+    description: Bronze. One row per top-level product category.
+    columns:
+      - name: category_id
+        description: Primary key. AdventureWorks product category identifier.
+        data_tests: [not_null, unique]
+      - name: category_name
+        description: Trimmed category name (Bikes, Components, Clothing, Accessories).
+        data_tests: [not_null, unique]
+      - name: source_modified_at
+        description: ModifiedDate of the ProductCategory source row.
+
   - name: brnz_sales_orders
-    description: Staging model combining sales order headers and details
+    description: >
+      Bronze. One row per sales order line, created by joining SalesOrderHeader
+      to SalesOrderDetail. sales_order_id is NOT unique here because one order
+      has many lines; order_detail_id is the key.
     columns:
       - name: sales_order_id
-        description: Primary key for sales orders
-        tests:
-          - not_null
+        description: Sales order that contains the line.
+        data_tests: [not_null]
       - name: order_detail_id
-        description: Primary key for sales order details
-        tests:
-          - not_null
+        description: Primary key. Sales order line identifier.
+        data_tests: [not_null, unique]
       - name: order_date
-        description: Date when the order was placed
+        description: Date and time the order was placed.
+        data_tests: [not_null]
       - name: due_date
-        description: Date when the order is due
+        description: Date the order is due to the customer.
+        data_tests:
+          - not_null
+          - date_not_before:
+              arguments:
+                start_column: order_date
       - name: ship_date
-        description: Date when the order was shipped
-      - name: status
-        description: Current status of the order
+        description: Date the order was shipped; null when not shipped yet.
+        data_tests:
+          - date_not_before:
+              arguments:
+                start_column: order_date
+      - name: order_status_code
+        description: "Order status: 1 In process, 2 Approved, 3 Backordered, 4 Rejected, 5 Shipped, 6 Cancelled."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5, 6]
+                quote: false
       - name: online_order_flag
-        description: Flag indicating if the order was placed online
+        description: 1 = order placed online by the customer, 0 = placed by a sales person.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+                quote: false
       - name: sales_order_number
-        description: Unique sales order number
+        description: Business sales order number (SO#####).
+        data_tests: [not_null]
       - name: purchase_order_number
-        description: Customer purchase order number
+        description: Customer purchase order number; null when not supplied.
       - name: customer_id
-        description: Foreign key reference to customer
+        description: Foreign key to brnz_customers.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('brnz_customers')
+                field: customer_id
       - name: sales_person_id
-        description: ID of the sales person
+        description: Sales person who handled the order; null for online orders.
       - name: territory_id
-        description: Sales territory ID
+        description: Sales territory of the order.
       - name: product_id
-        description: Foreign key reference to product
+        description: Foreign key to brnz_products.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('brnz_products')
+                field: product_id
       - name: order_qty
-        description: Quantity ordered
+        description: Quantity ordered on the line.
+        data_tests: [not_null, positive_value]
       - name: unit_price
-        description: Unit price of the product
+        description: Selling price of one unit before discount.
+        data_tests: [not_null, non_negative_value]
       - name: unit_price_discount
-        description: Discount amount
+        description: Discount rate applied to the unit price (0 = no discount, 0.1 = 10 percent).
+        data_tests:
+          - not_null
+          - value_between:
+              arguments:
+                min_value: 0
+                max_value: 1
       - name: line_total
-        description: Total amount for this line item
-    tests:
-      - dbt_utils.unique_combination_of_columns:
-          combination_of_columns:
-            - sales_order_id
-            - order_detail_id 
+        description: Net line amount = unit_price * (1 - unit_price_discount) * order_qty.
+        data_tests: [not_null, non_negative_value]
+      - name: header_source_modified_at
+        description: ModifiedDate of the SalesOrderHeader source row.
+      - name: detail_source_modified_at
+        description: ModifiedDate of the SalesOrderDetail source row.

@@ -1,0 +1,5 @@
+version: 2
+
+data_tests:
+  - name: assert_gold_revenue_matches_silver
+    description: Reconciliation test. Total revenue in gld_sales_summary must equal total line_total in slvr_sales_orders (tolerance 0.01).
