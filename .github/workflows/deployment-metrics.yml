@@ -1,0 +1,34 @@
+name: Deployment metrics
+
+on:
+  workflow_run:
+    workflows: [Deploy]
+    types: [completed]
+  schedule:
+    - cron: '0 1 * * 1'   # every Monday 01:00 UTC
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  metrics:
+    name: Deployment history and success rate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Collect the last 100 Deploy runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run list --repo "$GITHUB_REPOSITORY" --workflow deploy.yml --limit 100 \
+            --json databaseId,headBranch,headSha,event,status,conclusion,createdAt,url > runs.json
+      - name: Build report
+        run: python3 scripts/ci/deployment_metrics.py runs.json
+      - name: Upload report
+        uses: actions/upload-artifact@v4
+        with:
+          name: deployment-history
+          path: deployment_history.md
+          retention-days: 90
