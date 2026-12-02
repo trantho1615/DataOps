@@ -64,6 +64,7 @@ docker compose exec dbt dbt source freshness
 | Target | Schemas created |
 |---|---|
 | `dev` (default) | `analytics_dev_bronze`, `analytics_dev_silver`, `analytics_dev_gold` |
+| `test` (used by CI) | `analytics_test_bronze`, `analytics_test_silver`, `analytics_test_gold` |
 | `prod` | `analytics_prod_bronze`, `analytics_prod_silver`, `analytics_prod_gold` |
 
 ## 7. Run Airflow

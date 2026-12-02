@@ -117,7 +117,9 @@ jobs:
       - name: Post-deploy - Gold health check
         run: bash scripts/ci/health_check.sh "$DBT_TARGET"
       - name: Generate documentation
-        run: docker compose exec -T dbt dbt docs generate --target "$DBT_TARGET"
+        # --static also writes target/static_index.html: one self-contained page
+        # (manifest + catalog inlined) that GitHub Pages can serve as the lineage site.
+        run: docker compose exec -T dbt dbt docs generate --static --target "$DBT_TARGET"
 
       - name: Mark this commit as last good deployment
         if: success()
@@ -126,6 +128,22 @@ jobs:
           git tag -f "$tag" HEAD
           git push -f origin "refs/tags/$tag"
           echo "Tagged $(git rev-parse --short HEAD) as $tag" >> "$GITHUB_STEP_SUMMARY"
+
+      # ---------- Interactive lineage (production only) ----------
+      # continue-on-error: a docs problem must not trigger a data rollback.
+      - name: Package dbt docs for GitHub Pages
+        if: success() && env.DEPLOY_ENV == 'production'
+        continue-on-error: true
+        run: |
+          mkdir -p site
+          cp dbt/target/static_index.html site/index.html
+          touch site/.nojekyll
+      - name: Upload GitHub Pages artifact
+        if: success() && env.DEPLOY_ENV == 'production'
+        continue-on-error: true
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
 
       # ---------- Automated rollback ----------
       - name: Roll back to last good deployment
@@ -195,3 +213,26 @@ jobs:
       - name: Stop containers
         if: always()
         run: docker compose down --volumes
+
+  lineage:
+    name: Publish lineage to GitHub Pages
+    needs: [prepare, deploy]
+    if: needs.prepare.outputs.environment == 'production' && needs.deploy.result == 'success'
+    runs-on: ubuntu-latest
+    # The data is already deployed; a Pages problem must not mark the deployment as failed.
+    continue-on-error: true
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - name: Deploy dbt docs to GitHub Pages
+        id: pages
+        uses: actions/deploy-pages@v4
+      - name: Link in summary
+        env:
+          PAGE_URL: ${{ steps.pages.outputs.page_url }}
+        run: |
+          echo "### Interactive lineage: $PAGE_URL" >> "$GITHUB_STEP_SUMMARY"
