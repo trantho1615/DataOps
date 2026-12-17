@@ -1,8 +1,8 @@
 # Demo Script
 
-End-to-end demo of the pipeline, written as the script for the recorded video (5–10 minutes) and the live part of the 15-minute presentation. Each scene lists what to **show**, what to **do** and what to **say**.
+End-to-end demo of the pipeline, written as the script for the live demo (about 9–10 minutes) in the 15-minute presentation. Each scene lists what to **show**, what to **do** and what to **say**.
 
-| # | Scene | Video time |
+| # | Scene | Time in the demo |
 |---|---|---|
 | 1 | Repository and architecture | 0:00 – 0:45 |
 | 2 | Local stack and dbt build | 0:45 – 1:45 |
@@ -13,11 +13,11 @@ End-to-end demo of the pipeline, written as the script for the recorded video (5
 | 7 | Rollback and monitoring | 7:30 – 9:00 |
 | 8 | Wrap-up | 9:00 – 9:30 |
 
-Waiting time (CI about 2.5 minutes, each deploy about 2.5 minutes) is cut in editing; in the live demo, talk over it or switch to the next scene and come back.
+CI and each deploy take about 2.5 minutes: start them, talk over the wait or switch to the next scene, then come back to show the result.
 
 ---
 
-## 0. Before recording (not on camera)
+## 0. Before the presentation (not shown)
 
 **Stack and data**
 
@@ -57,7 +57,7 @@ gh auth status                                 # gh is logged in
 
 - Do not open `.env`, `docker-compose.yml` or any file with a password. Clear the terminal (`Clear-Host`) so old commands with passwords are not visible.
 - Close notifications, set the browser zoom to 110–125 % and the terminal font to 16 pt or larger.
-- Record at 1920×1080.
+- Share the screen at 1920×1080 and check that the projector shows the terminal text clearly.
 
 ---
 
@@ -197,7 +197,7 @@ Then Actions → **Deploy** → the run on `main` → **Review deployments** →
 
 ---
 
-## After recording
+## After the presentation
 
 ```powershell
 git switch develop; git pull
@@ -206,4 +206,4 @@ git fetch --tags --force
 
 `gh pr merge --delete-branch` already removed `docs/gold-description` locally and on GitHub. `git fetch --tags --force` updates the moved `last-good` tags on your machine.
 
-If something fails on camera, follow [TROUBLESHOOTING.md](../TROUBLESHOOTING.md) or show the screenshots of an earlier green run instead.
+If something fails during the demo, follow [TROUBLESHOOTING.md](../TROUBLESHOOTING.md) or show the screenshots of an earlier green run instead.
