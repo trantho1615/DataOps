@@ -110,8 +110,6 @@ flowchart LR
   linkStyle 19 stroke:#ff694a,stroke-width:2.5px
 ```
 
-![Architecture diagram](architecture.png)
-
 ## Components
 | Component | Role |
 |---|---|
@@ -125,7 +123,8 @@ Every arrow matches a `source()` or `ref()` call in the code: 7 source tables â†
 
 | Target | Schemas |
 |---|---|
+| `test` (CI) | `analytics_test_bronze`, `analytics_test_silver`, `analytics_test_gold` |
 | `dev` | `analytics_dev_bronze`, `analytics_dev_silver`, `analytics_dev_gold` |
 | `prod` | `analytics_prod_bronze`, `analytics_prod_silver`, `analytics_prod_gold` |
 
-The diagram source is in `pipeline-diagram.mmd` (light) and `pipeline-diagram-dark.mmd` (dark); export a new PNG at https://mermaid.live after changing it.
+The diagram source is `pipeline-diagram-dark.mmd`; `architecture.png` is its PNG export from https://mermaid.live.
