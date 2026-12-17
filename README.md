@@ -53,7 +53,7 @@ The three targets share the same code and differ only by schema (`dbt/profiles.y
 | Deploy | push develop → dev; push main → prod (approval required); manual run for rollback | pre-checks, dbt run, dbt test, health check, last-good tag, automatic rollback, commit comment/Slack; production also publishes the lineage site |
 | Deployment metrics | after every Deploy + weekly | deployment history and success rate |
 
-Deployment runbook and rollback procedures: [docs/RUNBOOK.md](docs/RUNBOOK.md).
+Deployment runbook and rollback procedures: [docs/RUNBOOK.md](docs/RUNBOOK.md). Live demo script: [docs/DEMO.md](docs/DEMO.md).
 
 ## Bonus features
 | Bonus | Evidence |
@@ -61,7 +61,6 @@ Deployment runbook and rollback procedures: [docs/RUNBOOK.md](docs/RUNBOOK.md).
 | Multi-environment setup (dev/test/prod) | [Environments](#environments): three dbt targets and schemas, CI `test`, GitHub environments `development` and `production` |
 | Data lineage visualization | Interactive dbt docs on GitHub Pages: https://trantho1615.github.io/DataOps/ |
 | Performance optimization with benchmarks | [docs/PERFORMANCE.md](docs/PERFORMANCE.md): 1,935 → 6 logical reads, 70.5 ms → under 1 ms |
-| Video demo | Script: [docs/DEMO.md](docs/DEMO.md) |
 
 ## Branching & commits
 feature/* → develop → main; Conventional Commits. The `Protect main and develop` ruleset requires a pull request and 3 green CI checks (PR validation, Lint, dbt); production deployments require approval in Environments.
