@@ -3,7 +3,7 @@ version: 2
 models:
   - name: gld_sales_summary
     description: >
-      Gold mart. One row per order day with daily sales KPIs for dashboards.
+      Gold mart. One row per order day with daily sales KPIs for the sales dashboard.
       Stored as a clustered columnstore table with a unique index on order_date.
     data_tests:
       - row_count_at_least:
